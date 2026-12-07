@@ -113,7 +113,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun launchAction(): String {
             val a = pendingAction
             pendingAction = null
-            return if (a in setOf("wake", "call2", "testwake", "call2test")) a else ""
+            return if (a != null && a in setOf("wake", "call2", "testwake", "call2test")) a else ""
         }
 
         @JavascriptInterface fun isSleeping(): Boolean = SleepService.running
