@@ -1,0 +1,174 @@
+package za.tiaan.dawn
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** The app screens are one web page (assets/index.html); this hosts it and does the phone-only jobs. */
+class MainActivity : Activity() {
+
+    private lateinit var web: WebView
+    @Volatile private var pendingAction: String? = null
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.parseColor("#1C1446")
+        Notifs.channels(this)
+        pendingAction = intent?.action
+        web = WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.setBackgroundColor(Color.parseColor("#1C1446"))
+        web.addJavascriptInterface(Bridge(), "App")
+        web.loadUrl("file:///android_asset/index.html")
+        setContentView(web)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val a = intent.action ?: return
+        if (a == "wake" || a == "call2") {
+            pendingAction = a
+            web.evaluateJavascript("window.onLaunch && window.onLaunch()", null)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        web.evaluateJavascript("window.goBack ? window.goBack() : false") { r ->
+            if (r != "true") @Suppress("DEPRECATION") super.onBackPressed()
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, perms, results)
+        val ok = hasMic()
+        web.evaluateJavascript("window.onPermission && window.onPermission($ok)", null)
+    }
+
+    private fun hasMic() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    fun openClaude(text: String) {
+        val cm = getSystemService(ClipboardManager::class.java)
+        cm.setPrimaryClip(ClipData.newPlainText("Dawn", text))
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            setPackage("com.anthropic.claude")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(send)
+        } catch (e: ActivityNotFoundException) {
+            val url = "https://claude.ai/new?q=" + Uri.encode(text)
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Copied. Paste it into Claude.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    inner class Bridge {
+        @JavascriptInterface fun getSettings(): String = Store.prefs(this@MainActivity).getString("settings", "{}") ?: "{}"
+
+        @JavascriptInterface fun saveSettings(json: String) {
+            Store.prefs(this@MainActivity).edit().putString("settings", json).apply()
+        }
+
+        @JavascriptInterface fun launchAction(): String {
+            val a = pendingAction
+            pendingAction = null
+            return if (a == "wake" || a == "call2") a else ""
+        }
+
+        @JavascriptInterface fun isSleeping(): Boolean = SleepService.running
+
+        @JavascriptInterface fun startSleep(start: String, end: String): String {
+            if (!hasMic()) {
+                runOnUiThread {
+                    val want = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                    if (Build.VERSION.SDK_INT >= 33) want.add(Manifest.permission.POST_NOTIFICATIONS)
+                    requestPermissions(want.toTypedArray(), 7)
+                }
+                return "permission"
+            }
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 8) }
+            }
+            val i = Intent(this@MainActivity, SleepService::class.java)
+                .setAction(SleepService.START)
+                .putExtra("start", start.toLong())
+                .putExtra("end", end.toLong())
+            startForegroundService(i)
+            return "ok"
+        }
+
+        @JavascriptInterface fun cancelSleep() {
+            if (SleepService.running) {
+                startService(Intent(this@MainActivity, SleepService::class.java).setAction(SleepService.CANCEL))
+            }
+        }
+
+        @JavascriptInterface fun listNights(): String {
+            val files = Store.nightsDir(this@MainActivity).listFiles()?.map { it.name }?.sortedDescending() ?: emptyList()
+            return JSONArray(files.take(90)).toString()
+        }
+
+        @JavascriptInterface fun readNight(name: String): String {
+            if (!name.matches(Regex("^[0-9]+\\.jsonl$"))) return ""
+            val f = java.io.File(Store.nightsDir(this@MainActivity), name)
+            return if (f.exists()) f.readText() else ""
+        }
+
+        @JavascriptInterface fun getSummaries(): String {
+            val f = Store.summariesFile(this@MainActivity)
+            return if (f.exists()) f.readText() else "{}"
+        }
+
+        @JavascriptInterface fun saveSummaries(json: String) {
+            try { JSONObject(json); Store.summariesFile(this@MainActivity).writeText(json) } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface fun openClaude(text: String) { runOnUiThread { openClaude(text) } }
+
+        @JavascriptInterface fun batteryOk(): Boolean =
+            getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
+        @SuppressLint("BatteryLife")
+        @JavascriptInterface fun fixBattery() {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+            }
+        }
+
+        @JavascriptInterface fun testAlarm() {
+            runOnUiThread {
+                startActivity(Intent(this@MainActivity, AlarmActivity::class.java).putExtra("selfRing", true).putExtra("test", true))
+            }
+        }
+    }
+}
