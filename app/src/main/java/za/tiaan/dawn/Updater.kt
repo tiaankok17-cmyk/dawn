@@ -23,14 +23,14 @@ object Updater {
     fun currentName(c: Context): String = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: ""
 
     /** {latest, name, url} or null when GitHub can't be reached. */
-    fun check(): JSONObject? {
+    fun check(c: Context): JSONObject? {
         val conn = URL(LATEST).openConnection() as HttpURLConnection
         return try {
             conn.connectTimeout = 10_000
             conn.readTimeout = 10_000
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("User-Agent", "Dawn")
-            if (conn.responseCode != 200) return null
+            if (conn.responseCode != 200) { Store.log(c, "Update check: GitHub answered " + conn.responseCode); return null }
             val o = JSONObject(conn.inputStream.bufferedReader().readText())
             val vc = Regex("versionCode=(\\d+)").find(o.optString("body"))?.groupValues?.get(1)?.toLong() ?: return null
             val assets = o.optJSONArray("assets") ?: return null
@@ -42,6 +42,7 @@ object Updater {
             if (url.isEmpty()) return null
             JSONObject().put("latest", vc).put("name", o.optString("name")).put("url", url)
         } catch (e: Exception) {
+            Store.log(c, "Update check failed: " + e.javaClass.simpleName + " " + (e.message ?: "").take(80))
             null
         } finally {
             conn.disconnect()

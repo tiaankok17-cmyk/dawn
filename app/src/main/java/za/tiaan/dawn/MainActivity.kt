@@ -151,7 +151,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun checkUpdate() {
             Thread {
-                val o = Updater.check()
+                val o = Updater.check(this@MainActivity)
                 val cur = Updater.current(this@MainActivity)
                 val info = org.json.JSONObject().put("current", cur).put("ok", o != null)
                 if (o != null) info.put("latest", o.getLong("latest")).put("name", o.getString("name"))
@@ -169,13 +169,14 @@ class MainActivity : Activity() {
                 return
             }
             Thread {
-                val o = Updater.check()
+                val o = Updater.check(this@MainActivity)
                 if (o == null) { status("offline"); return@Thread }
                 try {
                     val f = Updater.download(this@MainActivity, o.getString("url")) { p -> status("down:$p") }
                     status("install")
                     Updater.install(this@MainActivity, f)
                 } catch (e: Exception) {
+                    Store.log(this@MainActivity, "Update download failed: " + e.javaClass.simpleName + " " + (e.message ?: "").take(80))
                     status("failed")
                 }
             }.start()
