@@ -233,7 +233,7 @@ class MainActivity : Activity() {
             try { JSONObject(json); Store.summariesFile(this@MainActivity).writeText(json) } catch (_: Exception) {}
         }
 
-        @JavascriptInterface fun openClaude(text: String) { runOnUiThread { openClaude(text) } }
+        @JavascriptInterface fun openClaude(text: String) { runOnUiThread { this@MainActivity.openClaude(text) } }
 
         @JavascriptInterface fun batteryOk(): Boolean =
             getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
