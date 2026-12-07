@@ -45,7 +45,7 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         val a = intent.action ?: return
-        if (a == "wake" || a == "call2") {
+        if (a in setOf("wake", "call2", "testwake", "call2test")) {
             pendingAction = a
             web.evaluateJavascript("window.onLaunch && window.onLaunch()", null)
         }
@@ -113,12 +113,65 @@ class MainActivity : Activity() {
         @JavascriptInterface fun launchAction(): String {
             val a = pendingAction
             pendingAction = null
-            return if (a == "wake" || a == "call2") a else ""
+            return if (a in setOf("wake", "call2", "testwake", "call2test")) a else ""
         }
 
         @JavascriptInterface fun isSleeping(): Boolean = SleepService.running
 
-        @JavascriptInterface fun startSleep(start: String, end: String): String {
+        @JavascriptInterface fun startSleep(start: String, end: String): String = begin(start.toLong(), end.toLong(), false)
+
+        /** 10-minute nap test: really listens, alarm window from minute 7 to 10. */
+        @JavascriptInterface fun napTest(): String {
+            val now = System.currentTimeMillis()
+            return begin(now + 7 * 60_000L, now + 10 * 60_000L, true)
+        }
+
+        /** Test my morning: ring now, then the sample report, Call 1, and Call 2 a minute later. */
+        @JavascriptInterface fun testMorning() {
+            runOnUiThread {
+                startActivity(Intent(this@MainActivity, AlarmActivity::class.java).putExtra("selfRing", true).putExtra("test", true))
+            }
+        }
+
+        @JavascriptInterface fun appVersion(): String = Updater.currentName(this@MainActivity)
+
+        @JavascriptInterface fun checkUpdate() {
+            Thread {
+                val o = Updater.check()
+                val cur = Updater.current(this@MainActivity)
+                val info = org.json.JSONObject().put("current", cur).put("ok", o != null)
+                if (o != null) info.put("latest", o.getLong("latest")).put("name", o.getString("name"))
+                    .put("available", o.getLong("latest") > cur)
+                js("window.onUpdate && window.onUpdate(" + info.toString() + ")")
+            }.start()
+        }
+
+        @JavascriptInterface fun installUpdate() {
+            if (!packageManager.canRequestPackageInstalls()) {
+                runOnUiThread {
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                }
+                status("allow")
+                return
+            }
+            Thread {
+                val o = Updater.check()
+                if (o == null) { status("offline"); return@Thread }
+                try {
+                    val f = Updater.download(this@MainActivity, o.getString("url")) { p -> status("down:$p") }
+                    status("install")
+                    Updater.install(this@MainActivity, f)
+                } catch (e: Exception) {
+                    status("failed")
+                }
+            }.start()
+        }
+
+        private fun status(s: String) = js("window.onUpdateStatus && window.onUpdateStatus('" + s + "')")
+
+        private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
+
+        private fun begin(start: Long, end: Long, test: Boolean): String {
             if (!hasMic()) {
                 runOnUiThread {
                     val want = mutableListOf(Manifest.permission.RECORD_AUDIO)
@@ -133,8 +186,9 @@ class MainActivity : Activity() {
             }
             val i = Intent(this@MainActivity, SleepService::class.java)
                 .setAction(SleepService.START)
-                .putExtra("start", start.toLong())
-                .putExtra("end", end.toLong())
+                .putExtra("start", start)
+                .putExtra("end", end)
+                .putExtra("test", test)
             startForegroundService(i)
             return "ok"
         }

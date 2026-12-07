@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Every GitHub build gets a higher number, so the app can tell when an update is ready.
+val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+val keystore = file("dawn.keystore")
+
 android {
     namespace = "za.tiaan.dawn"
     compileSdk = 34
@@ -10,19 +14,19 @@ android {
         applicationId = "za.tiaan.dawn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 100 + runNumber
+        versionName = "0.$runNumber"
     }
     signingConfigs {
         create("dawn") {
-            storeFile = file("dawn.keystore")
-            storePassword = "dawnsleep"
+            storeFile = keystore
+            storePassword = System.getenv("DAWN_KEY_PASSWORD") ?: ""
             keyAlias = "dawn"
-            keyPassword = "dawnsleep"
+            keyPassword = System.getenv("DAWN_KEY_PASSWORD") ?: ""
         }
     }
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("dawn") }
+        debug { if (keystore.exists()) signingConfig = signingConfigs.getByName("dawn") }
         release { isMinifyEnabled = false }
     }
     compileOptions {

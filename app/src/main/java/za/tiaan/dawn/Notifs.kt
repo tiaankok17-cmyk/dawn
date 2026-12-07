@@ -77,15 +77,21 @@ object Notifs {
             .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "I'm up", alarmActivityPi(c, true, false)).build())
             .build()
 
-    fun call2(c: Context): Notification =
+    fun call2(c: Context, test: Boolean = false): Notification =
         Notification.Builder(c, CH_CALL)
             .setSmallIcon(R.drawable.ic_moon)
             .setContentTitle("Call 2 · Coffee")
             .setContentText("Your coach is ready. Tap to talk through the day.")
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_CALL)
-            .setContentIntent(mainPi(c, "call2", 30))
+            .setContentIntent(if (test) mainPi(c, "call2test", 31) else mainPi(c, "call2", 30))
             .build()
+
+    /** Test runs: Call 2 one minute after waking. */
+    fun scheduleTestCall2(c: Context) {
+        val i = Intent(c, CallReceiver::class.java).putExtra("test", true)
+        exact(c, System.currentTimeMillis() + 60_000L, PendingIntent.getBroadcast(c, 41, i, flags()))
+    }
 
     /** Schedule Call 2 after waking, from the saved settings. */
     fun scheduleCall2(c: Context) {

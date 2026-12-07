@@ -22,6 +22,6 @@ class BackupAlarmReceiver : BroadcastReceiver() {
 class CallReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent?) {
         Notifs.channels(c)
-        c.getSystemService(NotificationManager::class.java).notify(Notifs.ID_CALL, Notifs.call2(c))
+        c.getSystemService(NotificationManager::class.java).notify(Notifs.ID_CALL, Notifs.call2(c, i?.getBooleanExtra("test", false) == true))
     }
 }

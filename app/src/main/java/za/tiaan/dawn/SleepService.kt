@@ -81,6 +81,7 @@ class SleepService : Service(), SensorEventListener {
 
     private var startMs = 0L
     private var endMs = 0L
+    private var test = false
     private var writer: FileWriter? = null
 
     // Per-epoch (30 s) accumulators, guarded by lock
@@ -102,6 +103,7 @@ class SleepService : Service(), SensorEventListener {
             START -> {
                 startMs = intent.getLongExtra("start", 0L)
                 endMs = intent.getLongExtra("end", 0L)
+                test = intent.getBooleanExtra("test", false)
                 begin()
             }
             FIRE -> fire()
@@ -132,7 +134,7 @@ class SleepService : Service(), SensorEventListener {
         val now = System.currentTimeMillis()
         val file = File(Store.nightsDir(this), "$now.jsonl")
         writer = FileWriter(file, true)
-        write(JSONObject().put("type", "start").put("t", now).put("ws", startMs).put("we", endMs))
+        write(JSONObject().put("type", "start").put("t", now).put("ws", startMs).put("we", endMs).put("test", test))
 
         sensors = getSystemService(SensorManager::class.java)
         sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
@@ -239,7 +241,7 @@ class SleepService : Service(), SensorEventListener {
     private fun smartAlarm(now: Long) {
         if (ringing) return
         if (now >= endMs) { fire(); return }
-        if (now < startMs || movHistory.size < 20) return
+        if (now < startMs || movHistory.size < (if (test) 6 else 20)) return
         val sorted = movHistory.sorted()
         val typical = sorted[sorted.size / 2]
         val threshold = max(typical * 2.5, typical + 1.0)
@@ -312,7 +314,7 @@ class SleepService : Service(), SensorEventListener {
         writer = null
         Notifs.cancelBackupAlarm(this)
         getSystemService(NotificationManager::class.java).cancel(Notifs.ID_ALARM)
-        if (woke) Notifs.scheduleCall2(this)
+        if (woke) { if (test) Notifs.scheduleTestCall2(this) else Notifs.scheduleCall2(this) }
         ringing = false
         running = false
         try { wake?.release() } catch (_: Exception) {}

@@ -1,6 +1,7 @@
 name: Build app
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,19 +17,24 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
+      - name: Restore signing key
+        env:
+          KS: ${{ secrets.DAWN_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS" ]; then echo "::error::The DAWN_KEYSTORE_B64 secret is missing"; exit 1; fi
+          echo "$KS" | base64 -d > app/dawn.keystore
       - name: Build APK
+        env:
+          DAWN_KEY_PASSWORD: ${{ secrets.DAWN_KEY_PASSWORD }}
         run: gradle :app:assembleDebug --stacktrace
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Dawn.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Dawn
-          path: Dawn.apk
       - name: Publish as latest release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: Dawn (latest build)
-          body: "Open this page on your phone and tap Dawn.apk to install."
-          files: Dawn.apk
-          make_latest: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Dawn.apk
+          VC=$((100 + GITHUB_RUN_NUMBER))
+          gh release delete latest --cleanup-tag -y || true
+          gh release create latest Dawn.apk --title "Dawn 0.$GITHUB_RUN_NUMBER" \
+            --notes "versionCode=$VC
+
+          Open this page on your phone and tap Dawn.apk to install. After that, Dawn updates itself from Settings." --latest

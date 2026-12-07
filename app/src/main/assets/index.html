@@ -40,6 +40,17 @@ button:focus-visible,input:focus-visible{outline:3px solid #f6c177;outline-offse
 .scene{position:fixed;left:0;right:0;bottom:0;z-index:0;pointer-events:none}
 .scene svg{display:block;width:100%;height:auto}
 .grain{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.14}
+.sky{position:fixed;left:0;right:0;top:0;height:60vh;z-index:0;pointer-events:none}.sky svg{width:100%;height:100%}
+@keyframes tw{0%,100%{opacity:.25}50%{opacity:1}}.tw{animation:tw 4s ease-in-out infinite}
+@keyframes drift{from{transform:translateX(-22px)}to{transform:translateX(22px)}}.drift{animation:drift 26s ease-in-out infinite alternate}.drift.slow{animation-duration:40s}
+@keyframes glow{0%,100%{opacity:.18;transform:scale(1)}50%{opacity:.38;transform:scale(1.07)}}.glow{transform-box:fill-box;transform-origin:center;animation:glow 9s ease-in-out infinite}
+@keyframes rise{from{transform:translateY(22px)}to{transform:none}}.rise{animation:rise 16s ease-out both}
+@keyframes shoot{0%,94%{opacity:0;transform:none}95%{opacity:.9}100%{opacity:0;transform:translate(-150px,86px)}}.shoot{animation:shoot 26s linear infinite;animation-delay:6s;opacity:0}
+@keyframes fly{from{transform:translateX(-70px)}to{transform:translateX(460px)}}.fly{animation:fly 55s linear infinite;animation-delay:4s}
+.banner{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 10px);z-index:5;max-width:456px;margin:0 auto;padding:10px 12px 10px 16px;border-radius:20px;background:#f6c177;color:#1c1446;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.hasbanner .app{padding-top:calc(env(safe-area-inset-top) + 96px)}
+.banner button{background:#1c1446;color:#fff8f0;min-height:40px}
+.testtag{align-self:flex-start;padding:4px 12px;border-radius:14px;background:#1d2357;color:#fff8f0;font-size:13px;font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:40px;border-radius:20px;padding:0 14px;font-size:14px;font-weight:600;background:var(--chip)}
 .chip.on{background:#1d2357;color:#fff8f0}
@@ -69,6 +80,7 @@ input[type=number]{width:80px}
 </head>
 <body class="night">
 <svg class="grain" aria-hidden="true" width="100%" height="100%"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(#g)"/></svg>
+<div class="sky" id="sky" aria-hidden="true"></div>
 <div class="scene" id="scene" aria-hidden="true"></div>
 
 <main class="app" id="app"></main>
@@ -76,27 +88,28 @@ input[type=number]{width:80px}
 
 <script>
 {
+function sampleNight() { // a made-up night, for previews and test runs
+  const t0 = new Date(); t0.setDate(t0.getDate() - 1); t0.setHours(21, 58, 0, 0);
+  let s = JSON.stringify({type: 'start', t: +t0, ws: +t0 + 422 * 6e4, we: +t0 + 452 * 6e4}) + '\n';
+  for (let i = 0; i < 870; i++) {
+    const ph = (i % 180) / 180, early = i < 20 || i > 860;
+    const mov = early ? 6 : ph < .1 ? 2.5 : ph < .45 ? .3 : ph > .8 ? .8 : 1.2;
+    s += JSON.stringify({t: +t0 + (i + 1) * 3e4, db: 32 + Math.random() * 4, pk: 40, loud: i > 300 && i < 312 ? 9 : 0, mov: mov * (0.6 + Math.random() * .8), br: 14, reg: ph > .8 ? .1 : .45}) + '\n';
+  }
+  return s + JSON.stringify({type: 'wake', t: +t0 + 871 * 3e4}) + '\n' + JSON.stringify({type: 'end', t: +t0 + 872 * 3e4});
+}
+
 /* ---------- phone bridge (falls back to a preview mock in a browser) ---------- */
 const A = window.App || (() => {
   const ls = (k, d) => { try { return localStorage.getItem(k) ?? d } catch (e) { return d } };
   const set = (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} };
-  const demo = () => { // one sample night for previewing
-    const t0 = new Date(); t0.setDate(t0.getDate() - 1); t0.setHours(21, 58, 0, 0);
-    let s = JSON.stringify({type: 'start', t: +t0, ws: +t0 + 7 * 36e5, we: +t0 + 7.5 * 36e5}) + '\n';
-    for (let i = 0; i < 870; i++) {
-      const ph = (i % 180) / 180, early = i < 20 || i > 860;
-      const mov = early ? 6 : ph < .1 ? 2.5 : ph < .45 ? .3 : ph > .8 ? .8 : 1.2;
-      s += JSON.stringify({t: +t0 + (i + 1) * 3e4, db: 32 + Math.random() * 4, pk: 40, loud: i > 300 && i < 312 ? 9 : 0, mov: mov * (0.6 + Math.random() * .8), br: 14, reg: ph > .8 ? .1 : .45}) + '\n';
-    }
-    return s + JSON.stringify({type: 'wake', t: +t0 + 871 * 3e4}) + '\n' + JSON.stringify({type: 'end', t: +t0 + 872 * 3e4});
-  };
   return {
     getSettings: () => ls('settings', '{}'), saveSettings: v => set('settings', v),
     launchAction: () => '', isSleeping: () => ls('sleeping', '') === '1',
     startSleep: () => { set('sleeping', '1'); return 'ok' }, cancelSleep: () => set('sleeping', ''),
-    listNights: () => '["demo.jsonl"]', readNight: () => demo(),
+    listNights: () => '["demo.jsonl"]', readNight: () => sampleNight(),
     getSummaries: () => ls('sums', '{}'), saveSummaries: v => set('sums', v),
-    openClaude: t => console.log('Claude <-', t), soundName: () => ls('snd', ''), pickSound: () => { set('snd', 'Morning song.mp3'); render() }, resetSound: () => set('snd', ''), batteryOk: () => true, fixBattery: () => {}, testAlarm: () => {}
+    openClaude: t => console.log('Claude <-', t), soundName: () => ls('snd', ''), pickSound: () => { set('snd', 'Morning song.mp3'); render() }, resetSound: () => set('snd', ''), batteryOk: () => true, fixBattery: () => {}, testAlarm: () => {}, testMorning: () => {}, napTest: () => 'ok', appVersion: () => 'preview', checkUpdate: () => setTimeout(() => window.onUpdate({ok: true, current: 3, latest: 4, available: true, name: 'Dawn 0.4'}), 300), installUpdate: () => window.onUpdateStatus('down:40')
   };
 })();
 
@@ -139,18 +152,18 @@ function nextWindow(from = Date.now()) {
 
 /* ---------- reading a night: stages are an estimate from movement, noise and breathing rhythm ---------- */
 function analyse(id, text) {
-  let start = null, wake = null, ws = null, we = null, cancelled = false;
+  let start = null, wake = null, ws = null, we = null, cancelled = false, test = false;
   const ep = [];
   for (const line of String(text).split('\n')) {
     if (!line.trim()) continue;
     let o; try { o = JSON.parse(line) } catch (e) { continue }
-    if (o.type === 'start') { start = o.t; ws = o.ws; we = o.we }
+    if (o.type === 'start') { start = o.t; ws = o.ws; we = o.we; test = !!o.test }
     else if (o.type === 'wake') wake = wake ?? o.t;
     else if (o.type === 'cancel') cancelled = true;
     else if (o.type === 'end') wake = wake ?? o.t;
     else if (o.t) ep.push(o);
   }
-  if (!start || ep.length < 20) return null;
+  if (!start || ep.length < (test ? 6 : 20)) return null;
   wake = wake ?? ep[ep.length - 1].t;
   // Movement is compared with your own typical (median) movement that night, so it adapts to the mattress and phone.
   const n = ep.length, mov = ep.map(e => e.mov || 0), base = Math.max(pct(mov, .5), .3);
@@ -178,7 +191,7 @@ function analyse(id, text) {
   const loudMin = ep.filter(e => (e.loud || 0) >= 6).length * .5;
   const brs = ep.map(e => e.br).filter(b => b > 6 && b < 30);
   return {
-    id, start, wake, ws, we, cancelled, onsetAt: ep[onset].t, asleep, stages: m,
+    id, test, start, wake, ws, we, cancelled, onsetAt: ep[onset].t, asleep, stages: m,
     score: Math.round(durScore + qual + cont), ease, loudMin, breath: brs.length ? Math.round(brs.reduce((a, b) => a + b) / brs.length) : null,
     series: st.map(x => x[0]).join(''), rating: null, tags: []
   };
@@ -196,8 +209,11 @@ function refreshSummaries() {
   }
   saveSums();
 }
-const nights = () => Object.values(SUMS).filter(s => !s.cancelled && s.final).sort((a, b) => b.start - a.start);
+const nights = () => Object.values(SUMS).filter(s => !s.cancelled && s.final && !s.test).sort((a, b) => b.start - a.start);
 const latest = () => nights()[0];
+// A test run (sample night or nap test) is shown on the morning screen but never saved to history.
+let TESTSUM = null;
+const shown = () => TESTSUM || latest();
 function avg(list, f) { const v = list.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b) / v.length : null }
 
 /* ---------- messages to Claude ---------- */
@@ -214,26 +230,32 @@ function nightLines(s) {
   if (p && (p.rating || (p.tags && p.tags.length))) t.push(`Night before: felt ${p.rating ?? '?'}/5` + (p.tags.length ? `, tags: ${p.tags.join(', ')}` : '') + '.');
   return t.join('\n');
 }
-const call1Text = () => `Sleep coach: Call 1 (wake-up). ${day(Date.now())}, ${hm(Date.now())}.\n` + nightLines(latest());
+const testNote = s => !s || !s.test ? '' : s.sample
+  ? 'TEST RUN: these numbers are a made-up sample night, not real. Do the call as normal so I can see how it works.\n'
+  : 'TEST RUN: this was a 10-minute nap test, not a real night. Do the call as normal so I can see how it works.\n';
+const call1Text = () => { const s = shown(); return `Sleep coach: Call 1 (wake-up). ${day(Date.now())}, ${hm(Date.now())}.\n` + testNote(s) + nightLines(s) };
 const call2Text = () => {
-  const s = latest();
-  return `Sleep coach: Call 2 (coffee). ${day(Date.now())}, ${hm(Date.now())}.\n` + nightLines(s) +
+  const s = shown();
+  return `Sleep coach: Call 2 (coffee). ${day(Date.now())}, ${hm(Date.now())}.\n` + testNote(s) + nightLines(s) +
     (s && (s.rating || s.tags.length) ? `\nThis morning I rated my sleep ${s.rating ?? '?'}/5` + (s.tags.length ? ` and tagged yesterday: ${s.tags.join(', ')}` : '') + '.' : '');
 };
 
 /* ---------- scenery ---------- */
-const sunset = `<svg viewBox="0 0 390 330" preserveAspectRatio="xMidYMax slice"><circle cx="200" cy="110" r="58" fill="#ffd08a" opacity=".9"/>
+const sunset = `<svg viewBox="0 0 390 330" preserveAspectRatio="xMidYMax slice"><circle class="glow" cx="200" cy="110" r="84" fill="#ffd08a" opacity=".25"/><circle cx="200" cy="110" r="58" fill="#ffd08a" opacity=".9"/>
 <path d="M0 120 L70 70 L130 100 L200 30 L270 90 L330 60 L390 100 V330 H0Z" fill="#a25a8e" opacity=".85"/>
 <path d="M0 170 L60 130 L120 160 L180 110 L250 165 L320 120 L390 155 V330 H0Z" fill="#6b3a86"/>
+<path class="drift" d="M-40 196 C60 184 160 200 260 188 C330 180 380 192 430 186" stroke="#e9b7c9" stroke-width="10" stroke-linecap="round" fill="none" opacity=".16"/>
 <path d="M0 220 C80 190 140 210 200 198 C270 184 330 210 390 196 V330 H0Z" fill="#3f2870"/>
 <path d="M0 260 C90 240 170 260 250 246 C320 236 360 250 390 244 V330 H0Z" fill="#251a52"/>
 <g fill="#1a1340"><path d="M40 260 L48 230 L56 260Z"/><path d="M58 262 L64 240 L70 262Z"/><path d="M330 250 L338 218 L346 250Z"/></g>
 <rect y="290" width="390" height="40" fill="#16103a"/></svg>`;
-const sunrise = `<svg viewBox="0 0 390 330" preserveAspectRatio="xMidYMax slice"><circle cx="120" cy="96" r="96" fill="#ffd27a" opacity=".25"/><circle cx="120" cy="96" r="64" fill="#ffd27a" opacity=".95"/>
+const sunrise = `<svg viewBox="0 0 390 330" preserveAspectRatio="xMidYMax slice"><g class="rise"><circle class="glow" cx="120" cy="96" r="96" fill="#ffd27a" opacity=".25"/><circle cx="120" cy="96" r="64" fill="#ffd27a" opacity=".95"/></g>
 <path d="M0 110 L60 80 L130 112 L200 60 L280 104 L340 78 L390 96 V330 H0Z" fill="#c7b3dc" opacity=".9"/>
 <path d="M0 150 L80 118 L150 146 L230 108 L300 140 L390 120 V330 H0Z" fill="#8f8fd0"/>
+<path class="drift slow" d="M-40 164 C60 152 160 168 260 156 C330 150 380 160 430 154" stroke="#fff4ea" stroke-width="12" stroke-linecap="round" fill="none" opacity=".28"/>
 <path d="M0 190 C90 168 160 186 230 174 C300 162 350 180 390 172 V330 H0Z" fill="#5d66b8"/>
-<g stroke="#4a529f" stroke-width="2" opacity=".6" fill="none"><path d="M0 214 C120 200 260 214 390 204"/><path d="M0 230 C120 216 260 230 390 220"/><path d="M0 246 C120 232 260 246 390 236"/></g>
+<g class="drift" stroke="#4a529f" stroke-width="2" opacity=".6" fill="none"><path d="M0 214 C120 200 260 214 390 204"/><path d="M0 230 C120 216 260 230 390 220"/><path d="M0 246 C120 232 260 246 390 236"/></g>
+<g class="fly" fill="none" stroke="#3b4175" stroke-width="1.6" stroke-linecap="round" opacity=".7"><path d="M10 40 q5 -5 10 0 q5 -5 10 0"/><path d="M34 52 q4 -4 8 0 q4 -4 8 0"/></g>
 <path d="M0 252 C100 238 200 254 300 242 C340 238 370 242 390 240 V330 H0Z" fill="#323a86"/></svg>`;
 const ICON = {
   gear: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
@@ -245,7 +267,22 @@ const STC = {d: '#3f4aa8', r: '#9d7fd6', l: '#8fb4e8', a: '#f2a65a'};
 
 /* ---------- views ---------- */
 let view = 'night', stack = [];
-function theme(t) { document.body.className = t; $('scene').innerHTML = t === 'day' ? sunrise : sunset }
+let STARS = '';
+function stars() { // twinkling stars and a rare shooting star, made once
+  if (STARS) return STARS;
+  let x = 7, g = '';
+  const rnd = () => (x = (x * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 46; i++) g += `<circle class="tw" cx="${(rnd() * 390).toFixed(0)}" cy="${(rnd() * 300).toFixed(0)}" r="${(.6 + rnd() * 1.1).toFixed(1)}" fill="#fff" style="animation-delay:-${(rnd() * 6).toFixed(1)}s;animation-duration:${(3 + rnd() * 4).toFixed(1)}s"/>`;
+  g += '<path class="shoot" d="M330 40 l-28 16" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>';
+  return STARS = `<svg viewBox="0 0 390 320" preserveAspectRatio="xMidYMin slice">${g}</svg>`;
+}
+let THEME = '';
+function theme(t) {
+  if (THEME === t) return; THEME = t;
+  document.body.className = t;
+  $('scene').innerHTML = t === 'day' ? sunrise : sunset;
+  $('sky').innerHTML = t === 'day' ? '' : stars();
+}
 function go(v, push = true) { if (push && view !== v) stack.push(view); view = v; render() }
 window.goBack = () => { if (!stack.length) return false; view = stack.pop(); render(); return true };
 
@@ -253,6 +290,7 @@ function top(left, right) { return `<div class="top">${left}<div class="row">${r
 
 function renderNight() {
   theme('night');
+  TESTSUM = null;
   const sleeping = A.isSleeping();
   const w = nextWindow();
   const bed = w.start - (5 * 90 + 15) * 6e4;
@@ -282,9 +320,10 @@ function renderNight() {
   const bt = $('bat'); if (bt) bt.onclick = () => A.fixBattery();
 }
 
+let NAP = false;
 function startSleep() {
   const w = nextWindow();
-  const r = A.startSleep(String(w.start), String(w.end));
+  const r = NAP ? A.napTest() : A.startSleep(String(w.start), String(w.end));
   if (r === 'permission') { $('dock').querySelector('.note').textContent = 'Allow the microphone, then tap Start sleep again.'; return }
   setTimeout(render, 500);
 }
@@ -300,7 +339,7 @@ function hypno(s) {
 
 function renderMorning() {
   theme('day');
-  const s = latest();
+  const s = shown();
   const head = top(`<p class="meta">${esc(day(Date.now()))} · ${hm(Date.now())}</p>`,
     `<button class="icon" aria-label="History" data-go="history">${ICON.chart}</button><button class="icon" aria-label="Settings" data-go="settings">${ICON.gear}</button>`);
   if (!s) { $('app').innerHTML = head + `<h1>Good morning, Tiaan</h1><div class="card"><p>No night recorded yet. Tonight, tap Start sleep before bed.</p></div>`; $('dock').innerHTML = `<button class="primary" data-go="night">Back to tonight</button>`; return }
@@ -308,8 +347,10 @@ function renderMorning() {
   const a = prev.length ? avg(prev, x => x.score) : null;
   const ringC = s.score >= 80 ? '#5d9a6b' : s.score >= 60 ? '#f2a65a' : '#d9614c';
   const total = s.stages.deep + s.stages.rem + s.stages.light + s.stages.awake || 1;
+  const c2 = S.c2mode === 'after' ? `At ${hm(s.wake + S.c2min * 6e4)}` : S.c2mode === 'fixed' ? `At ${S.c2fixed}` : 'When you tap';
   const word = s.score >= 80 ? 'You slept well' : s.score >= 60 ? 'A fair night' : 'A rough night';
   $('app').innerHTML = `${head}
+    ${s.test ? `<p class="testtag">${s.sample ? 'Test run · sample night' : 'Nap test'} · not saved</p>` : ''}
     <div><h1>Good morning, Tiaan</h1><p class="serif" style="font-style:italic;font-weight:400;margin-top:6px;color:var(--soft)">${esc(verse())}</p></div>
     <div class="card">
       <div class="row"><div class="ring" style="border:7px solid ${ringC}">${s.score}</div>
@@ -326,6 +367,9 @@ function renderMorning() {
       <div><p style="font-weight:700">Call 1 · Wake-up</p><p class="muted">Weather, your night, a word for today</p></div></div>
       <button class="primary" id="c1">Answer</button>
     </div>
+    <div class="card" style="background:rgba(20,24,70,.62);color:#fff8f0;border:0;flex-direction:row;align-items:center;justify-content:space-between">
+    <div><p style="font-weight:700">Call 2 · Coffee</p><p style="font-size:13px;color:#e3e5f7">${esc(c2)} · day plan, tasks, news</p></div>
+    <button id="c2" style="background:#fff8f0;color:#1d2357">Call now</button></div>
     <div class="card">
       <p class="label">How do you feel?</p>
       <div class="chips">${[1, 2, 3, 4, 5].map(r => `<button class="chip ${s.rating === r ? 'on' : ''}" data-rate="${r}" aria-label="${r} out of 5">${r}</button>`).join('')}</div>
@@ -333,10 +377,7 @@ function renderMorning() {
       <div class="chips">${TAGS.map(t => `<button class="chip ${s.tags.includes(t) ? 'on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>
       <p class="note">Dawn learns which of these help or hurt your sleep.</p>
     </div>`;
-  const c2 = S.c2mode === 'after' ? `At ${hm(s.wake + S.c2min * 6e4)}` : S.c2mode === 'fixed' ? `At ${S.c2fixed}` : 'When you tap';
-  $('dock').innerHTML = `<div class="card" style="background:rgba(20,24,70,.62);color:#fff8f0;border:0;flex-direction:row;align-items:center;justify-content:space-between">
-    <div><p style="font-weight:700">Call 2 · Coffee</p><p style="font-size:13px;color:#e3e5f7">${esc(c2)} · day plan, tasks, news</p></div>
-    <button id="c2" style="background:#fff8f0;color:#1d2357">Call now</button></div>`;
+  $('dock').innerHTML = '';
   $('c1').onclick = () => A.openClaude(call1Text());
   $('c2').onclick = () => A.openClaude(call2Text());
   document.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => { s.rating = +b.dataset.rate; SUMS[s.id] = s; saveSums(); render() });
@@ -375,6 +416,18 @@ function renderSettings() {
       <button id="snd">Choose a song or sound</button>
       <p class="note">Pick any music or audio file on your phone. It starts soft and slowly gets louder.</p>
     </div>
+    <p class="label">Try it out</p>
+    <div class="card">
+      <button id="tmorning">Test my morning</button>
+      <p class="note">Rings now, then the morning screen with a sample night, Call 1, and Call 2 one minute later. Takes about 2 minutes.</p>
+      <button id="tnap">10-minute nap test</button>
+      <p class="note">Really listens for 10 minutes and the smart alarm rings between minute 7 and 10. Tests are never saved to your history.</p>
+    </div>
+    <p class="label">Updates</p>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><span>Dawn ${esc(A.appVersion ? A.appVersion() : '')}</span><span class="muted" id="updstate">${esc(updText())}</span></div>
+      <button id="updbtn">${UPD && UPD.available ? 'Install update' : 'Check for updates'}</button>
+    </div>
     <p class="label">Phone</p>
     <div class="card">
       <p class="muted">${A.batteryOk() ? 'All-night running is allowed.' : 'Your phone may stop Dawn during the night.'}</p>
@@ -390,6 +443,9 @@ function renderSettings() {
   document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.c2mode = b.dataset.mode; saveS(); render() });
   const bt = $('bat'); if (bt) bt.onclick = () => A.fixBattery();
   $('test').onclick = () => A.testAlarm();
+  $('tmorning').onclick = () => A.testMorning();
+  $('tnap').onclick = () => { NAP = true; stack = []; view = 'night'; startSleep(); NAP = false; setTimeout(render, 600) };
+  $('updbtn').onclick = () => { if (UPD && UPD.available) A.installUpdate(); else { UPDMSG = 'Checking…'; $('updstate').textContent = UPDMSG; A.checkUpdate() } };
   $('snd').onclick = () => A.pickSound();
   const sr = $('sndReset'); if (sr) sr.onclick = () => { A.resetSound(); render() };
 }
@@ -408,18 +464,53 @@ function renderHistory() {
   $('back').onclick = () => window.goBack() || go('night', false);
 }
 
+/* ---------- updates ---------- */
+let UPD = null, UPDMSG = '';
+function updText() {
+  if (UPDMSG) return UPDMSG;
+  if (!UPD) return '';
+  if (!UPD.ok) return 'Could not reach GitHub';
+  return UPD.available ? `${UPD.name} is ready` : 'Up to date';
+}
+function banner() {
+  let b = $('banner');
+  const show = UPD && UPD.available && view !== 'settings';
+  document.body.classList.toggle('hasbanner', !!show);
+  if (!show) { if (b) b.remove(); return }
+  if (!b) { b = document.createElement('div'); b.id = 'banner'; b.className = 'banner'; document.body.appendChild(b) }
+  b.innerHTML = `<span>${esc(UPDMSG || 'A new Dawn is ready')}</span><button id="bannerbtn">Update</button>`;
+  $('bannerbtn').onclick = () => A.installUpdate();
+}
+window.onUpdate = info => { UPD = info; UPDMSG = ''; if (view === 'settings') render(); else banner() };
+window.onUpdateStatus = st => {
+  UPDMSG = st === 'allow' ? 'Allow Dawn to install updates, then tap again'
+    : st === 'offline' ? 'Could not reach GitHub' : st === 'failed' ? 'Download failed, try again'
+    : st === 'install' ? 'Installing…' : st.startsWith('down:') ? `Downloading ${st.slice(5)}%` : '';
+  const el = $('updstate'); if (el) el.textContent = updText();
+  banner();
+};
+
 window.render = render;
 function render() {
   ({night: renderNight, morning: renderMorning, settings: renderSettings, history: renderHistory})[view]();
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  banner();
   window.scrollTo(0, 0);
 }
 
 /* ---------- start-up and phone events ---------- */
 window.onLaunch = () => {
   const act = A.launchAction();
-  if (act === 'wake') {
-    refreshSummaries(); stack = []; view = 'morning'; render();
+  if (act === 'testwake' || act === 'call2test') {
+    if (!TESTSUM) { TESTSUM = analyse('sample', sampleNight()); TESTSUM.test = true; TESTSUM.sample = true }
+    stack = []; view = 'morning'; render();
+    if (act === 'call2test') setTimeout(() => A.openClaude(call2Text()), 600);
+    else if (S.call1) setTimeout(() => A.openClaude(call1Text()), 1500);
+  } else if (act === 'wake') {
+    refreshSummaries(); stack = []; view = 'morning';
+    const newest = Object.values(SUMS).sort((a, b) => b.start - a.start)[0];
+    TESTSUM = newest && newest.test && newest.final ? newest : null;
+    render();
     if (S.call1) setTimeout(() => A.openClaude(call1Text()), 1500);
   } else if (act === 'call2') {
     refreshSummaries(); stack = []; view = 'morning'; render();
@@ -432,6 +523,10 @@ const L = latest(), h = new Date().getHours();
 view = !A.isSleeping() && L && Date.now() - L.wake < 8 * 36e5 && h >= 3 && h < 13 ? 'morning' : 'night';
 render();
 window.onLaunch();
+try { // look for an update at most once every 6 hours
+  const last = +(localStorage.getItem('updCheck') || 0);
+  if (Date.now() - last > 6 * 36e5) { localStorage.setItem('updCheck', String(Date.now())); A.checkUpdate && A.checkUpdate() }
+} catch (e) { A.checkUpdate && A.checkUpdate() }
 }
 </script>
 </body>
