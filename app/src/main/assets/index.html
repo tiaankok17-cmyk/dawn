@@ -96,7 +96,7 @@ const A = window.App || (() => {
     startSleep: () => { set('sleeping', '1'); return 'ok' }, cancelSleep: () => set('sleeping', ''),
     listNights: () => '["demo.jsonl"]', readNight: () => demo(),
     getSummaries: () => ls('sums', '{}'), saveSummaries: v => set('sums', v),
-    openClaude: t => console.log('Claude <-', t), batteryOk: () => true, fixBattery: () => {}, testAlarm: () => {}
+    openClaude: t => console.log('Claude <-', t), soundName: () => ls('snd', ''), pickSound: () => { set('snd', 'Morning song.mp3'); render() }, resetSound: () => set('snd', ''), batteryOk: () => true, fixBattery: () => {}, testAlarm: () => {}
   };
 })();
 
@@ -368,6 +368,13 @@ function renderSettings() {
       ${S.c2mode === 'fixed' ? `<div class="field"><label for="c2fixed">Time</label><input type="time" id="c2fixed" value="${esc(S.c2fixed)}"></div>` : ''}
       ${S.c2mode === 'tap' ? `<p class="muted" style="padding:12px 0">Only when you tap Call now on the morning screen.</p>` : ''}
     </div>
+    <p class="label">Alarm sound</p>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><span>${A.soundName ? esc(A.soundName() || "Phone's alarm sound") : "Phone's alarm sound"}</span>
+      ${A.soundName && A.soundName() ? '<button class="chip" id="sndReset">Use default</button>' : ''}</div>
+      <button id="snd">Choose a song or sound</button>
+      <p class="note">Pick any music or audio file on your phone. It starts soft and slowly gets louder.</p>
+    </div>
     <p class="label">Phone</p>
     <div class="card">
       <p class="muted">${A.batteryOk() ? 'All-night running is allowed.' : 'Your phone may stop Dawn during the night.'}</p>
@@ -383,6 +390,8 @@ function renderSettings() {
   document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.c2mode = b.dataset.mode; saveS(); render() });
   const bt = $('bat'); if (bt) bt.onclick = () => A.fixBattery();
   $('test').onclick = () => A.testAlarm();
+  $('snd').onclick = () => A.pickSound();
+  const sr = $('sndReset'); if (sr) sr.onclick = () => { A.resetSound(); render() };
 }
 
 function renderHistory() {
@@ -399,6 +408,7 @@ function renderHistory() {
   $('back').onclick = () => window.goBack() || go('night', false);
 }
 
+window.render = render;
 function render() {
   ({night: renderNight, morning: renderMorning, settings: renderSettings, history: renderHistory})[view]();
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));

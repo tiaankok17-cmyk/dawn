@@ -64,6 +64,22 @@ class MainActivity : Activity() {
         web.evaluateJavascript("window.onPermission && window.onPermission($ok)", null)
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(req, res, data)
+        if (req != 9 || res != RESULT_OK) return
+        val uri = data?.data ?: return
+        try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+        var name = "Your sound"
+        try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) name = it.getString(0) ?: name
+            }
+        } catch (_: Exception) {}
+        Store.prefs(this).edit().putString("alarmUri", uri.toString()).putString("alarmName", name).apply()
+        web.evaluateJavascript("window.render && window.render()", null)
+    }
+
     private fun hasMic() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     fun openClaude(text: String) {
@@ -163,6 +179,19 @@ class MainActivity : Activity() {
                     startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 }
             }
+        }
+
+        @JavascriptInterface fun soundName(): String = Store.prefs(this@MainActivity).getString("alarmName", "") ?: ""
+
+        @JavascriptInterface fun pickSound() {
+            runOnUiThread {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*")
+                @Suppress("DEPRECATION") startActivityForResult(i, 9)
+            }
+        }
+
+        @JavascriptInterface fun resetSound() {
+            Store.prefs(this@MainActivity).edit().remove("alarmUri").remove("alarmName").apply()
         }
 
         @JavascriptInterface fun testAlarm() {

@@ -10,10 +10,19 @@ android {
         applicationId = "za.tiaan.dawn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
+    }
+    signingConfigs {
+        create("dawn") {
+            storeFile = file("dawn.keystore")
+            storePassword = "dawnsleep"
+            keyAlias = "dawn"
+            keyPassword = "dawnsleep"
+        }
     }
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("dawn") }
         release { isMinifyEnabled = false }
     }
     compileOptions {

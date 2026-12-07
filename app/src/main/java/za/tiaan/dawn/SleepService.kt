@@ -47,25 +47,29 @@ class SleepService : Service(), SensorEventListener {
         @Volatile var running = false
         @Volatile var ringing = false
 
+        /** Plays your own chosen sound if set, otherwise the phone's alarm sound. */
         fun startRinging(c: Context): MediaPlayer? {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            val custom = Store.prefs(c).getString("alarmUri", null)?.let { android.net.Uri.parse(it) }
+            val fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                ?: return null
-            return try {
-                MediaPlayer().apply {
-                    setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    setDataSource(c, uri)
-                    isLooping = true
-                    setVolume(0.08f, 0.08f)
-                    prepare()
-                    start()
-                }
-            } catch (e: Exception) { null }
+            for (uri in listOfNotNull(custom, fallback)) {
+                try {
+                    return MediaPlayer().apply {
+                        setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ALARM)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build()
+                        )
+                        setDataSource(c, uri)
+                        isLooping = true
+                        setVolume(0.08f, 0.08f)
+                        prepare()
+                        start()
+                    }
+                } catch (e: Exception) { }
+            }
+            return null
         }
     }
 
