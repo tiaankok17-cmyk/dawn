@@ -32,6 +32,7 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.parseColor("#1C1446")
         Notifs.channels(this)
         pendingAction = intent?.action
+        Store.log(this, "Dawn opened: " + (intent?.action ?: "-"))
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
@@ -92,8 +93,17 @@ class MainActivity : Activity() {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         try {
-            startActivity(send)
-        } catch (e: ActivityNotFoundException) {
+            if (send.resolveActivity(packageManager) != null) {
+                Store.log(this, "Opening Claude app")
+                startActivity(send)
+            } else {
+                // Claude app not found as a share target: let Android show the share sheet so Claude can be picked.
+                Store.log(this, "Claude app not found, showing share sheet")
+                val any = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                startActivity(Intent.createChooser(any, "Open in Claude").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        } catch (e: Exception) {
+            Store.log(this, "Could not open Claude: " + e.javaClass.simpleName)
             val url = "https://claude.ai/new?q=" + Uri.encode(text)
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -132,6 +142,10 @@ class MainActivity : Activity() {
                 startActivity(Intent(this@MainActivity, AlarmActivity::class.java).putExtra("selfRing", true).putExtra("test", true))
             }
         }
+
+        @JavascriptInterface fun getLog(): String = Store.prefs(this@MainActivity).getString("log", "") ?: ""
+
+        @JavascriptInterface fun note(msg: String) { Store.log(this@MainActivity, msg) }
 
         @JavascriptInterface fun appVersion(): String = Updater.currentName(this@MainActivity)
 

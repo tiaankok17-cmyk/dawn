@@ -154,4 +154,12 @@ object Store {
     fun nightsDir(c: Context): File = File(c.filesDir, "nights").apply { mkdirs() }
 
     fun summariesFile(c: Context) = File(c.filesDir, "summaries.json")
+
+    /** A short diary of what the app did, shown in Settings, to find problems. */
+    fun log(c: Context, msg: String) {
+        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+        val old = prefs(c).getString("log", "") ?: ""
+        val lines = (old.split("\n").filter { it.isNotBlank() } + "$t  $msg").takeLast(25)
+        prefs(c).edit().putString("log", lines.joinToString("\n")).commit()
+    }
 }

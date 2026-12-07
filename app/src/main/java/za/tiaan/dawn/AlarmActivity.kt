@@ -83,19 +83,20 @@ class AlarmActivity : Activity() {
         try { ownPlayer?.stop() } catch (_: Exception) {}
         ownPlayer?.release(); ownPlayer = null
         getSystemService(NotificationManager::class.java).cancel(Notifs.ID_ALARM)
+        Store.log(this, "I'm up tapped" + if (intent.getBooleanExtra("test", false)) " (test)" else "")
         if (intent.getBooleanExtra("test", false)) {
             // "Test my morning": no real night; show the sample report and ring Call 2 in a minute.
             Notifs.scheduleTestCall2(this)
             startActivity(
                 Intent(this, MainActivity::class.java).setAction("testwake")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             )
             finish(); return
         }
         startService(Intent(this, SleepService::class.java).setAction(SleepService.STOP_ALARM))
         startActivity(
             Intent(this, MainActivity::class.java).setAction("wake")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         )
         finish()
     }

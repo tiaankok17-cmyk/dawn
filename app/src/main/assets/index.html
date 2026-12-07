@@ -421,6 +421,7 @@ function renderSettings() {
       <button id="tmorning">Test my morning</button>
       <p class="note">Rings now, then the morning screen with a sample night, Call 1, and Call 2 one minute later. Takes about 2 minutes.</p>
       <button id="tnap">10-minute nap test</button>
+      <details><summary class="note">What happened last time</summary><pre class="note" style="white-space:pre-wrap;margin:8px 0 0">${esc(A.getLog ? A.getLog() || 'Nothing yet' : '')}</pre></details>
       <p class="note">Really listens for 10 minutes and the smart alarm rings between minute 7 and 10. Tests are never saved to your history.</p>
     </div>
     <p class="label">Updates</p>
@@ -504,6 +505,7 @@ window.onLaunch = () => {
   if (act === 'testwake' || act === 'call2test') {
     if (!TESTSUM) { TESTSUM = analyse('sample', sampleNight()); TESTSUM.test = true; TESTSUM.sample = true }
     stack = []; view = 'morning'; render();
+    A.note && A.note('Morning screen shown (test)');
     if (act === 'call2test') setTimeout(() => A.openClaude(call2Text()), 600);
     else if (S.call1) setTimeout(() => A.openClaude(call1Text()), 1500);
   } else if (act === 'wake') {
